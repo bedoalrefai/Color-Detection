@@ -1,81 +1,78 @@
-# Color Detection using Python and OpenCV
+# Real-Time Color Detection using Python, OpenCV, and HSV
 
 ## Overview
 
-This project detects a selected color in a live webcam feed using **Python**, **OpenCV**, and **NumPy**. The program converts each camera frame from BGR to HSV, creates a mask for the selected color, finds matching regions, and draws a bounding box around the detected areas.
+A lightweight, modular Python CLI tool for real-time color detection and tracking from a live webcam feed using **OpenCV** and the **HSV color space**. It supports multiple color presets (including wrap-around hues like red), applies morphological noise filtering to stabilize masks, and draws bounding boxes around detected objects.
 
-## How It Works
+## Key Features
 
-1. Open the webcam and read frames using `cv2.VideoCapture()`.
-2. Convert each frame from the BGR color space to HSV with `cv2.cvtColor()`.
-3. Define lower and upper HSV limits for the target color.
-4. Create a binary mask using `cv2.inRange()`.
-5. Find the detected regions with `cv2.findContours()`.
-6. Ignore very small regions and draw rectangles around the remaining detections.
-7. Display the camera frame and mask. Press **Q** to exit.
+- **Multi-Color Presets:** Detect `yellow`, `red`, `green`, `blue`, `orange`, `cyan`, or `purple` directly via CLI arguments.
+- **Accurate Red Hue Wrapping:** Handles OpenCV's circular HSV hue range (`0–179`) by combining dual ranges with `cv2.bitwise_or` for colors near the red boundary.
+- **Morphological Mask Cleaning:** Applies `MORPH_OPEN` and `MORPH_CLOSE` with an elliptical kernel to remove background noise and fill gaps inside detected regions.
+- **Configurable CLI:** Adjust target color, camera index, minimum contour area, and hue tolerance without editing the code.
 
-## Technologies
-
-- Python
-- OpenCV (`cv2`)
-- NumPy
-
-## Concepts Practiced
-
-- BGR and HSV color spaces
-- Color thresholds and HSV limits
-- Binary masks
-- Contour detection
-- Bounding rectangles
-- Real-time webcam processing
-
-## Requirements
-
-```bash
-pip install opencv-python numpy
-```
-
-## Project Files
-
-A typical project layout is:
+## Project Structure
 
 ```text
-color-detection/
-├── main.py
-├── util.py
+.
+├── main.py            # Webcam capture, mask cleaning, contour detection, and CLI
+├── util.py            # Color presets and HSV range calculation
+├── requirements.txt   # Project dependencies
 └── README.md
 ```
 
-`util.py` contains the `get_limits(color)` helper, which converts the supplied BGR color into HSV and returns lower and upper HSV thresholds. Keep `main.py` and `util.py` in the same directory so the import works:
+## How It Works
 
-```python
-from util import get_limits
+1. Convert the selected target BGR color into HSV range(s) once before starting the video loop.
+2. Read frames from the webcam and convert each frame from `BGR` to `HSV`.
+3. Build a binary mask using `cv2.inRange` (merging dual ranges when hue wraps around `0/179`).
+4. Clean the mask using morphological opening and closing operations.
+5. Extract external contours with `cv2.findContours` and filter out regions smaller than `--min-area`.
+6. Draw bounding boxes and labels on the live feed alongside the binary mask window.
+
+## Requirements
+
+- Python 3.10+
+- OpenCV (`opencv-python`)
+- NumPy (`numpy`)
+
+Install dependencies:
+
+```bash
+pip install -r requirements.txt
 ```
 
-## Run
+## Usage
 
-From the project directory, run:
+### CLI Arguments
 
+| Argument | Default | Description |
+| :--- | :--- | :--- |
+| `--color` | `yellow` | Target color (`yellow`, `red`, `green`, `blue`, `orange`, `cyan`, `purple`) |
+| `--camera` | `0` | Webcam device index |
+| `--min-area` | `500` | Minimum contour area in pixels to ignore small noise |
+| `--tolerance` | `10` | Hue tolerance (`±`) around the target color |
+
+### Examples
+
+**Default (Yellow):**
 ```bash
 python main.py
 ```
 
-If your script has a different filename, replace `main.py` with that filename. If the webcam does not open, try a different camera index in `cv2.VideoCapture(0)` (for example, `1` or `2`).
-
-## Customize the Target Color
-
-The target color is supplied as a BGR list. For example, this value represents yellow in BGR:
-
-```python
-yellow = [0, 255, 255]
+**Detect Red:**
+```bash
+python main.py --color red
 ```
 
-Change the color and its HSV limits to detect another target color. Red may need two HSV ranges because its hue values wrap around the ends of the HSV hue scale.
+**Detect Blue with custom area filter and tolerance:**
+```bash
+python main.py --color blue --min-area 800 --tolerance 15
+```
 
-## Expected Result
-
-The program displays the live webcam image and a mask showing pixels that fall within the selected color range. Detected regions that pass the minimum-area filter are outlined with green rectangles.
+Press **`q`** to exit the live windows.
 
 ## Notes
 
-Detection quality depends on lighting, camera quality, and the chosen HSV thresholds. You may need to tune the limits for your environment.
+- Lighting conditions and camera white balance can shift HSV values; adjust `--tolerance` if detection is too strict or too loose.
+- If the default camera does not open, try another index using `--camera 1`.

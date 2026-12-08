@@ -1,80 +1,106 @@
-
+import argparse
 import cv2
 import numpy as np
 
-from util import get_limits
+from util import COLOR_PRESETS, get_limits
 
 
-# Yellow color in BGR
-yellow = [0, 255, 255]
+def create_clean_mask(
+    hsv_image: np.ndarray,
+    hsv_ranges: list[tuple[np.ndarray, np.ndarray]],
+    kernel: np.ndarray,
+) -> np.ndarray:
+    mask = np.zeros(hsv_image.shape[:2], dtype=np.uint8)
 
-# Open webcam
-cap = cv2.VideoCapture(0)
+    for lower_limit, upper_limit in hsv_ranges:
+        range_mask = cv2.inRange(hsv_image, lower_limit, upper_limit)
+        mask = cv2.bitwise_or(mask, range_mask)
 
-if not cap.isOpened():
-    print("Error: Cannot open camera")
-    exit()
+    mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, kernel)
+    mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, kernel)
+    return mask
 
-while True:
 
-    ret, frame = cap.read()
+def run_color_detection(
+    color_name: str,
+    camera_index: int,
+    min_area: int,
+    tolerance: int,
+) -> None:
+    bgr_color = COLOR_PRESETS[color_name]
+    hsv_ranges = get_limits(bgr_color, hue_tolerance=tolerance)
+    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
+    label = f"{color_name.capitalize()} Detected"
 
-    if not ret:
-        print("Error: Cannot read frame")
-        break
+    cap = cv2.VideoCapture(camera_index)
+    if not cap.isOpened():
+        raise RuntimeError(
+            f"Cannot open camera {camera_index}. Try another camera index."
+        )
 
-    # Convert BGR to HSV
-    hsvImage = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)
+    try:
+        while True:
+            ret, frame = cap.read()
+            if not ret:
+                break
 
-    # Get yellow color limits
-    lowerLimit, upperLimit = get_limits(color=yellow)
+            hsv_image = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)
+            mask = create_clean_mask(hsv_image, hsv_ranges, kernel)
 
-    # Create mask
-    mask = cv2.inRange(
-        hsvImage,
-        lowerLimit,
-        upperLimit
-    )
-
-    # Find contours
-    contours, _ = cv2.findContours(
-        mask,
-        cv2.RETR_EXTERNAL,
-        cv2.CHAIN_APPROX_SIMPLE
-    )
-
-    # Draw bounding boxes
-    for contour in contours:
-
-        area = cv2.contourArea(contour)
-
-        if area > 500:
-
-            x, y, w, h = cv2.boundingRect(contour)
-
-            cv2.rectangle(
-                frame,
-                (x, y),
-                (x + w, y + h),
-                (0, 255, 0),
-                3
+            contours, _ = cv2.findContours(
+                mask,
+                cv2.RETR_EXTERNAL,
+                cv2.CHAIN_APPROX_SIMPLE,
             )
 
-            cv2.putText(
-                frame,
-                "Yellow Detected",
-                (x, y - 10),
-                cv2.FONT_HERSHEY_SIMPLEX,
-                0.7,
-                (0, 255, 0),
-                2
-            )
+            for contour in contours:
+                if cv2.contourArea(contour) < min_area:
+                    continue
 
-    cv2.imshow("Yellow Color Detection", frame)
-    cv2.imshow("Mask", mask)
+                x, y, w, h = cv2.boundingRect(contour)
+                cv2.rectangle(frame, (x, y), (x + w, y + h), (0, 255, 0), 3)
+                cv2.putText(
+                    frame,
+                    label,
+                    (x, max(25, y - 10)),
+                    cv2.FONT_HERSHEY_SIMPLEX,
+                    0.7,
+                    (0, 255, 0),
+                    2,
+                )
 
-    if cv2.waitKey(1) & 0xFF == ord('q'):
-        break
+            cv2.imshow(f"{color_name.capitalize()} Color Detection", frame)
+            cv2.imshow("Mask", mask)
 
-cap.release()
-cv2.destroyAllWindows()
+            if cv2.waitKey(1) & 0xFF == ord("q"):
+                break
+    finally:
+        cap.release()
+        cv2.destroyAllWindows()
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Real-Time HSV Color Detection CLI")
+    parser.add_argument(
+        "--color",
+        default="yellow",
+        choices=list(COLOR_PRESETS.keys()),
+    )
+    parser.add_argument("--camera", type=int, default=0)
+    parser.add_argument("--min-area", type=int, default=500)
+    parser.add_argument("--tolerance", type=int, default=10)
+    return parser.parse_args()
+
+
+def main() -> None:
+    args = parse_args()
+    run_color_detection(
+        color_name=args.color,
+        camera_index=args.camera,
+        min_area=args.min_area,
+        tolerance=args.tolerance,
+    )
+
+
+if __name__ == "__main__":
+    main()
