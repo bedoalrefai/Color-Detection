@@ -1,7 +1,7 @@
 # Real-Time Color Detection using Python, OpenCV, and HSV
 
 ## Overview
-#
+
 A lightweight, modular Python CLI tool for real-time color detection and tracking from a live webcam feed using **OpenCV** and the **HSV color space**. It supports multiple color presets (including wrap-around hues like red), applies morphological noise filtering to stabilize masks, and draws bounding boxes around detected objects.
 
 ## Key Features
